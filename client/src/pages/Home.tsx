@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, FileText, RotateCcw, Search, Shield, Sparkles, Target, X } from "lucide-react";
+import { BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Clock3, Eye, FileText, RotateCcw, Search, Shield, Shuffle, Target, X, Zap } from "lucide-react";
 
 type Level = {
   id: number;
@@ -14,7 +14,7 @@ type Level = {
 };
 
 type Progress = { unlocked: number; completed: number[] };
-type SavedSession = { currentId: number; selected: string[]; showHint: boolean; view: "case" | "archive"; archivePage: number; progress: Progress };
+type SavedSession = { currentId: number; selected: string[]; showHint: boolean; view: "case" | "archive" | "rush"; archivePage: number; progress: Progress };
 
 const STORAGE_KEY = "night-detective-progress-v1";
 const difficultyClass: Record<string, string> = { 新手: "easy", 入門: "normal", 進階: "hard", 高手: "expert" };
@@ -35,7 +35,7 @@ function readSavedSession(): SavedSession {
       currentId: typeof parsed.currentId === "number" ? parsed.currentId : 1,
       selected: Array.isArray(parsed.selected) ? parsed.selected : [],
       showHint: parsed.showHint === true,
-      view: parsed.view === "archive" ? "archive" : "case",
+      view: parsed.view === "archive" || parsed.view === "rush" ? parsed.view : "case",
       archivePage: typeof parsed.archivePage === "number" ? parsed.archivePage : 0,
       progress: { unlocked: typeof progress.unlocked === "number" ? progress.unlocked : 1, completed: Array.isArray(progress.completed) ? progress.completed : [] },
     };
@@ -49,7 +49,7 @@ export default function Home() {
   const [selected, setSelected] = useState<string[]>(savedSession.selected);
   const [wrong, setWrong] = useState<string | null>(null);
   const [showHint, setShowHint] = useState(savedSession.showHint);
-  const [view, setView] = useState<"case" | "archive">(savedSession.view);
+  const [view, setView] = useState<"case" | "archive" | "rush">(savedSession.view);
   const [archivePage, setArchivePage] = useState(savedSession.archivePage);
   const [progress, setProgress] = useState<Progress>(savedSession.progress);
 
@@ -85,6 +85,10 @@ export default function Home() {
   }
   function reset() { setSelected([]); setWrong(null); setShowHint(false); }
   function go(id: number) { if (id <= progress.unlocked) { setCurrentId(id); reset(); setView("case"); } }
+  function recordRush(id: number) {
+    const completed = [...new Set([...progress.completed, id])];
+    setProgress({ completed, unlocked: Math.max(progress.unlocked, Math.min(levels.length, id + 1)) });
+  }
 
   if (!level) return <div className="loading-screen"><div className="seal">夜</div><p>正在整理案件檔案…</p></div>;
 
@@ -97,7 +101,8 @@ export default function Home() {
         </div>
         <div className="top-actions">
           <button className={`nav-button ${view === "case" ? "active" : ""}`} onClick={() => setView("case")}><Search size={16} />查案</button>
-          <button className={`nav-button ${view === "archive" ? "active" : ""}`} onClick={() => setView("archive")}><BookOpen size={16} />案件庫 <span className="count-pill">{progress.completed.length}</span></button>
+            <button className={`nav-button ${view === "archive" ? "active" : ""}`} onClick={() => setView("archive")}><BookOpen size={16} />案件庫 <span className="count-pill">{progress.completed.length}</span></button>
+            <button className={`nav-button ${view === "rush" ? "active" : ""}`} onClick={() => setView("rush")}><Zap size={16} />限時速破</button>
         </div>
       </header>
 
@@ -107,7 +112,7 @@ export default function Home() {
           <div className="progress-card"><div className="progress-label"><span>調查進度</span><strong>{progress.completed.length} <small>/ {levels.length || 1000}</small></strong></div><div className="progress-track"><div style={{ width: `${progressPercent}%` }} /></div><p>{progressPercent === 0 ? "第一宗案件正等待你拆解" : `你已解開 ${progress.completed.length} 宗案件`}</p></div>
         </section>
 
-        {view === "archive" ? <Archive levels={levels} progress={progress} currentId={currentId} page={archivePage} onPageChange={setArchivePage} onSelect={go} /> : (
+        {view === "archive" ? <Archive levels={levels} progress={progress} currentId={currentId} page={archivePage} onPageChange={setArchivePage} onSelect={go} /> : view === "rush" ? <RushMode levels={levels} unlocked={progress.unlocked} onSolved={recordRush} onBack={() => setView("case")} /> : (
           <>
             <section className="case-meta"><div className="case-number">CASE <strong>{String(level.id).padStart(3, "0")}</strong></div><div className="case-tags"><span>{level.chapter}</span><span className={difficultyClass[level.difficulty]}>{level.difficulty}</span>{isComplete && <span className="solved-tag"><Check size={13} />已破解</span>}</div></section>
             <section className="case-layout">
@@ -134,6 +139,42 @@ export default function Home() {
       <footer className="footer"><span>© 2026 夜更偵探社</span><span>所有案件皆為虛構 · 但謊話通常不是</span></footer>
     </div>
   );
+}
+
+function RushMode({ levels, unlocked, onSolved, onBack }: { levels: Level[]; unlocked: number; onSolved: (id: number) => void; onBack: () => void }) {
+  const pool = levels.slice(0, Math.max(1, Math.min(unlocked, levels.length)));
+  const [level, setLevel] = useState<Level | null>(null);
+  const [seconds, setSeconds] = useState(45);
+  const [solved, setSolved] = useState(false);
+  const [message, setMessage] = useState("先讀完整案情，再在倒數結束前找出破綻。");
+  const parts = useMemo(() => level ? tokenize(level.story, level.clues) : [], [level]);
+
+  function newChallenge() {
+    setLevel(pool[Math.floor(Math.random() * pool.length)] ?? null);
+    setSeconds(45); setSolved(false); setMessage("先讀完整案情，再在倒數結束前找出破綻。");
+  }
+  useEffect(() => { if (!level && pool.length) newChallenge(); }, [pool.length]);
+  useEffect(() => {
+    if (!level || solved || seconds <= 0) return;
+    const timer = window.setInterval(() => setSeconds((value) => Math.max(0, value - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [level, solved, seconds]);
+  useEffect(() => { if (seconds === 0 && !solved) setMessage("時間到。重新抽一宗案件，再試一次。"); }, [seconds, solved]);
+
+  function choose(part: { text: string; clue: boolean }) {
+    if (!level || solved || seconds <= 0) return;
+    if (part.clue) { setSolved(true); setMessage("判斷正確！你在限時內找到了破綻。"); onSolved(level.id); }
+    else { setSeconds((value) => Math.max(0, value - 5)); setMessage("這個字詞暫時沒有破綻，扣除 5 秒。再讀一次上下文。"); }
+  }
+
+  if (!level) return <div className="loading-screen"><div className="seal">速</div><p>正在抽取限時案件…</p></div>;
+  return <>
+    <section className="case-meta"><div className="case-number"><Zap size={18} /> SPEED CASE <strong>{String(level.id).padStart(3, "0")}</strong></div><div className="case-tags"><span>限時速破</span><span className={seconds <= 10 ? "expert" : "normal"}><Clock3 size={13} /> {seconds} 秒</span></div></section>
+    <section className="case-layout">
+      <article className="case-paper"><div className="paper-topline"><span>RUSH FILE / 限時調查</span><span>● RANDOM CASE</span></div><h2>{level.title}</h2><div className="paper-rule" /><p className="instruction"><Target size={17} /> 點出你認為可疑的字詞；點錯會扣 5 秒</p><div className="story-text">{parts.map((part) => <span key={part.key} className={`story-piece ${part.clue ? "clue-piece" : "non-clue"} ${solved && part.clue ? "selected" : ""}`} onClick={() => choose(part)} role="button" tabIndex={0}>{part.text}</span>)}</div><div className="paper-footer"><span>限時偵探筆記 · 先判斷，再點擊</span><span>◈</span></div></article>
+      <aside className="detective-panel"><div className="panel-heading"><div className="panel-icon"><Zap size={18} /></div><div><span>速破面板</span><strong>{solved ? "判斷成功" : `${seconds} 秒後結束`}</strong></div></div><div className="panel-divider" /><div className={solved ? "solution" : seconds === 0 ? "feedback wrong" : "panel-empty"}>{solved ? <><div className="solution-title"><span className="success-icon"><Check size={17} /></span><span>限時破解成功</span></div><p>{level.explanation}</p><div className="conclusion"><span>CASE CONCLUSION</span><strong>{level.conclusion}</strong></div></> : <><Eye size={27} /><p>{message}</p></>}</div><div className="panel-actions"><button className="secondary-button" onClick={onBack}><Search size={15} />普通查案</button><button className="primary-button" onClick={newChallenge}><Shuffle size={15} />再抽一關</button></div></aside>
+    </section>
+  </>;
 }
 
 function Archive({ levels, progress, currentId, page: pageProp, onPageChange, onSelect }: { levels: Level[]; progress: Progress; currentId: number; page: number; onPageChange: (page: number) => void; onSelect: (id: number) => void }) {
