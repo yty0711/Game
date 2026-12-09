@@ -103,8 +103,8 @@ export default function Home() {
 
       <main className="main-container">
         <section className="hero-row">
-          <div><p className="eyebrow"><span className="dot" /> ARCHIVE 01 / FIELD NOTES</p><h1>每個字，都可能是<br /><em>犯人的破綻。</em></h1><p className="hero-copy">讀完案情，點出你認為可疑的字詞。<br />你不需要猜中犯人，只需要看穿一句謊話。</p></div>
-          <div className="progress-card"><div className="progress-label"><span>調查進度</span><strong>{progress.completed.length} <small>/ {levels.length || 1000}</small></strong></div><div className="progress-track"><div style={{ width: `${progressPercent}%` }} /></div><p>{progressPercent === 0 ? "第一宗案件正在等你拆解" : `你已經解開 ${progress.completed.length} 宗案件`}</p></div>
+          <div><p className="eyebrow"><span className="dot" /> ARCHIVE 01 / FIELD NOTES</p><h1>每個字，都可能是<br /><em>犯人的破綻。</em></h1><p className="hero-copy">讀完案情，點出你認為可疑的字詞。<br />你不需要猜中犯人，只需要識破一句謊言。</p></div>
+          <div className="progress-card"><div className="progress-label"><span>調查進度</span><strong>{progress.completed.length} <small>/ {levels.length || 1000}</small></strong></div><div className="progress-track"><div style={{ width: `${progressPercent}%` }} /></div><p>{progressPercent === 0 ? "第一宗案件正等待你拆解" : `你已解開 ${progress.completed.length} 宗案件`}</p></div>
         </section>
 
         {view === "archive" ? <Archive levels={levels} progress={progress} currentId={currentId} page={archivePage} onPageChange={setArchivePage} onSelect={go} /> : (
@@ -115,7 +115,7 @@ export default function Home() {
                 <div className="paper-topline"><span>CONFIDENTIAL / 只供調查員閱讀</span><span>● {level.id === 1 ? "NEW FILE" : "ACTIVE FILE"}</span></div>
                 <h2>{level.title}</h2>
                 <div className="paper-rule" />
-                <p className="instruction"><Target size={17} /> 點擊故事中你認為可疑的字詞或短語</p>
+                <p className="instruction"><Target size={17} /> 點選故事中你認為可疑的字詞或短語</p>
                 <div className="story-text">{parts.map((part) => <span key={part.key} className={`story-piece ${part.clue ? "clue-piece" : "non-clue"} ${selected.includes(part.text) ? "selected" : ""} ${isComplete ? "revealed" : ""}`} onClick={() => choose(part)} role="button" tabIndex={0}>{part.text}</span>)}</div>
                 <div className="paper-footer"><span>偵探筆記 · 不要被第一印象牽住</span><span>◈</span></div>
               </article>
@@ -123,8 +123,8 @@ export default function Home() {
                 <div className="panel-heading"><div className="panel-icon"><FileText size={18} /></div><div><span>調查面板</span><strong>{selected.length ? `已標記 ${selected.length} 個線索` : "等待你的觀察"}</strong></div></div>
                 <div className="panel-divider" />
                 {wrong && <div className="feedback wrong"><X size={16} /><span>{wrong}</span></div>}
-                {solved || isComplete ? <div className="solution"><div className="solution-title"><span className="success-icon"><Check size={17} /></span><span>案件破解成功</span></div><p>{level.explanation}</p><div className="conclusion"><span>CASE CONCLUSION</span><strong>{level.conclusion}</strong></div></div> : <div className="panel-empty"><Eye size={27} /><p>先讀一次全文，再點擊你覺得「太刻意」的字。</p><button className="hint-button" onClick={() => setShowHint(!showHint)}><CircleHelp size={15} />{showHint ? level.hint : "需要一點提示？"}</button>{showHint && <div className="hint-text">{level.hint}</div>}</div>}
-                <div className="panel-actions"><button className="secondary-button" onClick={reset}><RotateCcw size={15} />重讀案件</button>{solved && !isComplete && <button className="primary-button" onClick={finish}>收錄案件 <ChevronRight size={16} /></button>}</div>
+                {solved || isComplete ? <div className="solution"><div className="solution-title"><span className="success-icon"><Check size={17} /></span><span>案件破解成功</span></div><p>{level.explanation}</p><div className="conclusion"><span>CASE CONCLUSION</span><strong>{level.conclusion}</strong></div></div> : <div className="panel-empty"><Eye size={27} /><p>先讀一次全文，再點擊你覺得「過於刻意」的字。</p><button className="hint-button" onClick={() => setShowHint(!showHint)}><CircleHelp size={15} />{showHint ? level.hint : "需要一點提示？"}</button>{showHint && <div className="hint-text">{level.hint}</div>}</div>}
+                <div className="panel-actions"><button className="secondary-button" onClick={reset}><RotateCcw size={15} />重新閱讀案件</button>{solved && !isComplete && <button className="primary-button" onClick={finish}>收錄案件 <ChevronRight size={16} /></button>}</div>
               </aside>
             </section>
             <section className="case-navigation"><button className="arrow-button" onClick={() => go(Math.max(1, currentId - 1))} disabled={currentId === 1}><ChevronLeft size={18} /></button><div className="level-dots">{[-2,-1,0,1,2].map((delta) => { const n = currentId + delta; return n > 0 && n <= levels.length ? <button key={n} onClick={() => go(n)} className={`${n === currentId ? "current" : ""} ${progress.completed.includes(n) ? "done" : ""}`} aria-label={`第 ${n} 關`}>{String(n).padStart(3, "0")}</button> : null; })}</div><button className="arrow-button" onClick={() => go(Math.min(progress.unlocked, levels.length, currentId + 1))} disabled={currentId >= progress.unlocked}><ChevronRight size={18} /></button><span className="next-note">{currentId >= progress.unlocked ? "破解本案後解鎖下一宗" : "下一宗案件已解鎖"}</span></section>
