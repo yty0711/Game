@@ -30,7 +30,8 @@ function readSavedSession(): SavedSession {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
-    const progress = parsed.progress ?? parsed;
+    if (!parsed || typeof parsed !== "object") return fallback;
+    const progress = parsed.progress && typeof parsed.progress === "object" ? parsed.progress : parsed;
     return {
       currentId: typeof parsed.currentId === "number" ? parsed.currentId : 1,
       selected: Array.isArray(parsed.selected) ? parsed.selected : [],
@@ -101,10 +102,10 @@ export default function Home() {
         </div>
         <div className="top-actions">
           <button className={`nav-button ${view === "case" ? "active" : ""}`} onClick={() => setView("case")}><Search size={16} />查案</button>
-            <button className={`nav-button ${view === "archive" ? "active" : ""}`} onClick={() => setView("archive")}><BookOpen size={16} />案件庫 <span className="count-pill">{progress.completed.length}</span></button>
-            <button className={`nav-button ${view === "rush" ? "active" : ""}`} onClick={() => setView("rush")}><Zap size={16} />限時速破</button>
-            <button className={`nav-button ${view === "quiz" ? "active" : ""}`} onClick={() => setView("quiz")}><Brain size={16} />填空推理</button>
-            <button className={`nav-button ${view === "verdict" ? "active" : ""}`} onClick={() => setView("verdict")}><BadgeCheck size={16} />證詞判決</button>
+          <button className={`nav-button ${view === "archive" ? "active" : ""}`} onClick={() => setView("archive")}><BookOpen size={16} />案件庫 <span className="count-pill">{progress.completed.length}</span></button>
+          <button className={`nav-button ${view === "rush" ? "active" : ""}`} onClick={() => setView("rush")}><Zap size={16} />限時速破</button>
+          <button className={`nav-button ${view === "quiz" ? "active" : ""}`} onClick={() => setView("quiz")}><Brain size={16} />填空推理</button>
+          <button className={`nav-button ${view === "verdict" ? "active" : ""}`} onClick={() => setView("verdict")}><BadgeCheck size={16} />證詞判決</button>
         </div>
       </header>
 
@@ -151,7 +152,7 @@ function FillBlankMode({ levels, unlocked, onSolved, onBack }: { levels: Level[]
   function newChallenge() {
     const next = pool[Math.floor(Math.random() * pool.length)] ?? null;
     if (!next) return;
-    const distractors = levels.filter((item) => item.id !== next.id).map((item) => item.clues[0]).sort(() => Math.random() - 0.5).slice(0, 2);
+    const distractors = [...new Set(levels.filter((item) => item.id !== next.id).map((item) => item.clues[0]).filter((clue) => clue !== next.clues[0]))].sort(() => Math.random() - 0.5).slice(0, 2);
     setLevel(next); setOptions([...distractors, next.clues[0]].sort(() => Math.random() - 0.5)); setResult("idle");
   }
   useEffect(() => { if (!level && pool.length) newChallenge(); }, [pool.length]);
@@ -163,7 +164,7 @@ function FillBlankMode({ levels, unlocked, onSolved, onBack }: { levels: Level[]
   }
   return <>
     <section className="case-meta"><div className="case-number"><Brain size={18} /> FILL CASE <strong>{String(level.id).padStart(3, "0")}</strong></div><div className="case-tags"><span>填空推理</span><span className="normal">三選一</span></div></section>
-    <section className="case-layout"><article className="case-paper"><div className="paper-topline"><span>REASONING FILE / 填空調查</span><span>● RANDOM CASE</span></div><h2>{level.title}</h2><div className="paper-rule" /><p className="instruction"><Brain size={17} /> 讀完案情，選出最能補回證詞的短語</p><div className="story-text">{maskedStory}</div><div className="paper-footer"><span>推理筆記 · 先看前後文，再看語氣</span><span>◈</span></div></article><aside className="detective-panel"><div className="panel-heading"><div className="panel-icon"><Brain size={18} /></div><div><span>填空面板</span><strong>{result === "correct" ? "答案正確" : "哪句話最可疑？"}</strong></div></div><div className="panel-divider" /><div className={result === "correct" ? "solution" : "panel-empty"}>{result === "correct" ? <><div className="solution-title"><span className="success-icon"><Check size={17} /></span><span>推理成功</span></div><p>{level.explanation}</p><div className="conclusion"><span>CASE CONCLUSION</span><strong>{level.conclusion}</strong></div></> : <><p>哪個短語放回空格後，最能解釋人物的可疑反應？</p><div className="panel-actions">{options.map((option) => <button key={option} className="secondary-button" onClick={() => answer(option)}>{option}</button>)}</div>{result === "wrong" && <div className="feedback wrong"><X size={16} />再讀一次上下文，這個選項未能解釋現場矛盾。</div>}</>}</div><div className="panel-actions"><button className="secondary-button" onClick={onBack}><Search size={15} />普通查案</button><button className="primary-button" onClick={newChallenge}><Shuffle size={15} />換一題</button></div></aside></section>
+    <section className="case-layout"><article className="case-paper"><div className="paper-topline"><span>REASONING FILE / 填空調查</span><span>● RANDOM CASE</span></div><h2>{level.title}</h2><div className="paper-rule" /><p className="instruction"><Brain size={17} /> 讀完案情，選出最能補回證詞的短語</p><div className="story-text">{maskedStory}</div><div className="paper-footer"><span>推理筆記 · 先看前後文，再看語氣</span><span>◈</span></div></article><aside className="detective-panel"><div className="panel-heading"><div className="panel-icon"><Brain size={18} /></div><div><span>填空面板</span><strong>{result === "correct" ? "答案正確" : "哪句話最可疑？"}</strong></div></div><div className="panel-divider" /><div className={result === "correct" ? "solution" : "panel-empty"}>{result === "correct" ? <><div className="solution-title"><span className="success-icon"><Check size={17} /></span><span>推理成功</span></div><p>{level.explanation}</p><div className="conclusion"><span>CASE CONCLUSION</span><strong>{level.conclusion}</strong></div></> : <><p>哪個短語放回空格後，最能解釋人物的可疑反應？</p><div className="panel-actions choice-list">{options.map((option) => <button key={option} className="secondary-button" onClick={() => answer(option)}>{option}</button>)}</div>{result === "wrong" && <div className="feedback wrong"><X size={16} />再讀一次上下文，這個選項未能解釋現場矛盾。</div>}</>}</div><div className="panel-actions"><button className="secondary-button" onClick={onBack}><Search size={15} />普通查案</button><button className="primary-button" onClick={newChallenge}><Shuffle size={15} />換一題</button></div></aside></section>
   </>;
 }
 
