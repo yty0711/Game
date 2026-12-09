@@ -80,7 +80,7 @@ def make_level(i):
     }
 
 # Keep each answer in one explicit sentence so it appears exactly once in the story.
-TOTAL_LEVELS = 1000
+TOTAL_LEVELS = 2000
 levels = [make_level(i) for i in range(TOTAL_LEVELS)]
 out = Path(__file__).resolve().parents[1] / "client" / "public" / "levels.json"
 out.parent.mkdir(parents=True, exist_ok=True)

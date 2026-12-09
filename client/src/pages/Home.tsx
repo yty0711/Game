@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Clock3, Eye, FileText, RotateCcw, Search, Shield, Shuffle, Target, X, Zap } from "lucide-react";
+import { BadgeCheck, BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Clock3, Eye, FileText, Brain, RotateCcw, Search, Shield, Shuffle, Target, X, Zap } from "lucide-react";
 
 type Level = {
   id: number;
@@ -14,7 +14,7 @@ type Level = {
 };
 
 type Progress = { unlocked: number; completed: number[] };
-type SavedSession = { currentId: number; selected: string[]; showHint: boolean; view: "case" | "archive" | "rush"; archivePage: number; progress: Progress };
+type SavedSession = { currentId: number; selected: string[]; showHint: boolean; view: "case" | "archive" | "rush" | "quiz" | "verdict"; archivePage: number; progress: Progress };
 
 const STORAGE_KEY = "night-detective-progress-v1";
 const difficultyClass: Record<string, string> = { 新手: "easy", 入門: "normal", 進階: "hard", 高手: "expert" };
@@ -35,7 +35,7 @@ function readSavedSession(): SavedSession {
       currentId: typeof parsed.currentId === "number" ? parsed.currentId : 1,
       selected: Array.isArray(parsed.selected) ? parsed.selected : [],
       showHint: parsed.showHint === true,
-      view: parsed.view === "archive" || parsed.view === "rush" ? parsed.view : "case",
+      view: ["archive", "rush", "quiz", "verdict"].includes(parsed.view) ? parsed.view : "case",
       archivePage: typeof parsed.archivePage === "number" ? parsed.archivePage : 0,
       progress: { unlocked: typeof progress.unlocked === "number" ? progress.unlocked : 1, completed: Array.isArray(progress.completed) ? progress.completed : [] },
     };
@@ -49,7 +49,7 @@ export default function Home() {
   const [selected, setSelected] = useState<string[]>(savedSession.selected);
   const [wrong, setWrong] = useState<string | null>(null);
   const [showHint, setShowHint] = useState(savedSession.showHint);
-  const [view, setView] = useState<"case" | "archive" | "rush">(savedSession.view);
+  const [view, setView] = useState<"case" | "archive" | "rush" | "quiz" | "verdict">(savedSession.view);
   const [archivePage, setArchivePage] = useState(savedSession.archivePage);
   const [progress, setProgress] = useState<Progress>(savedSession.progress);
 
@@ -103,6 +103,8 @@ export default function Home() {
           <button className={`nav-button ${view === "case" ? "active" : ""}`} onClick={() => setView("case")}><Search size={16} />查案</button>
             <button className={`nav-button ${view === "archive" ? "active" : ""}`} onClick={() => setView("archive")}><BookOpen size={16} />案件庫 <span className="count-pill">{progress.completed.length}</span></button>
             <button className={`nav-button ${view === "rush" ? "active" : ""}`} onClick={() => setView("rush")}><Zap size={16} />限時速破</button>
+            <button className={`nav-button ${view === "quiz" ? "active" : ""}`} onClick={() => setView("quiz")}><Brain size={16} />填空推理</button>
+            <button className={`nav-button ${view === "verdict" ? "active" : ""}`} onClick={() => setView("verdict")}><BadgeCheck size={16} />證詞判決</button>
         </div>
       </header>
 
@@ -112,7 +114,7 @@ export default function Home() {
           <div className="progress-card"><div className="progress-label"><span>調查進度</span><strong>{progress.completed.length} <small>/ {levels.length || 1000}</small></strong></div><div className="progress-track"><div style={{ width: `${progressPercent}%` }} /></div><p>{progressPercent === 0 ? "第一宗案件正等待你拆解" : `你已解開 ${progress.completed.length} 宗案件`}</p></div>
         </section>
 
-        {view === "archive" ? <Archive levels={levels} progress={progress} currentId={currentId} page={archivePage} onPageChange={setArchivePage} onSelect={go} /> : view === "rush" ? <RushMode levels={levels} unlocked={progress.unlocked} onSolved={recordRush} onBack={() => setView("case")} /> : (
+        {view === "archive" ? <Archive levels={levels} progress={progress} currentId={currentId} page={archivePage} onPageChange={setArchivePage} onSelect={go} /> : view === "rush" ? <RushMode levels={levels} unlocked={progress.unlocked} onSolved={recordRush} onBack={() => setView("case")} /> : view === "quiz" ? <FillBlankMode levels={levels} unlocked={progress.unlocked} onSolved={recordRush} onBack={() => setView("case")} /> : view === "verdict" ? <VerdictMode levels={levels} unlocked={progress.unlocked} onSolved={recordRush} onBack={() => setView("case")} /> : (
           <>
             <section className="case-meta"><div className="case-number">CASE <strong>{String(level.id).padStart(3, "0")}</strong></div><div className="case-tags"><span>{level.chapter}</span><span className={difficultyClass[level.difficulty]}>{level.difficulty}</span>{isComplete && <span className="solved-tag"><Check size={13} />已破解</span>}</div></section>
             <section className="case-layout">
@@ -139,6 +141,51 @@ export default function Home() {
       <footer className="footer"><span>© 2026 夜更偵探社</span><span>所有案件皆為虛構 · 但謊話通常不是</span></footer>
     </div>
   );
+}
+
+function FillBlankMode({ levels, unlocked, onSolved, onBack }: { levels: Level[]; unlocked: number; onSolved: (id: number) => void; onBack: () => void }) {
+  const pool = levels.slice(0, Math.max(1, Math.min(unlocked, levels.length)));
+  const [level, setLevel] = useState<Level | null>(null);
+  const [options, setOptions] = useState<string[]>([]);
+  const [result, setResult] = useState<"idle" | "correct" | "wrong">("idle");
+  function newChallenge() {
+    const next = pool[Math.floor(Math.random() * pool.length)] ?? null;
+    if (!next) return;
+    const distractors = levels.filter((item) => item.id !== next.id).map((item) => item.clues[0]).sort(() => Math.random() - 0.5).slice(0, 2);
+    setLevel(next); setOptions([...distractors, next.clues[0]].sort(() => Math.random() - 0.5)); setResult("idle");
+  }
+  useEffect(() => { if (!level && pool.length) newChallenge(); }, [pool.length]);
+  if (!level) return <div className="loading-screen"><div className="seal">填</div><p>正在整理推理題…</p></div>;
+  const maskedStory = level.story.replace(level.clues[0], "＿＿＿＿");
+  function answer(choice: string) {
+    if (result !== "idle") return;
+    if (choice === level!.clues[0]) { setResult("correct"); onSolved(level!.id); } else setResult("wrong");
+  }
+  return <>
+    <section className="case-meta"><div className="case-number"><Brain size={18} /> FILL CASE <strong>{String(level.id).padStart(3, "0")}</strong></div><div className="case-tags"><span>填空推理</span><span className="normal">三選一</span></div></section>
+    <section className="case-layout"><article className="case-paper"><div className="paper-topline"><span>REASONING FILE / 填空調查</span><span>● RANDOM CASE</span></div><h2>{level.title}</h2><div className="paper-rule" /><p className="instruction"><Brain size={17} /> 讀完案情，選出最能補回證詞的短語</p><div className="story-text">{maskedStory}</div><div className="paper-footer"><span>推理筆記 · 先看前後文，再看語氣</span><span>◈</span></div></article><aside className="detective-panel"><div className="panel-heading"><div className="panel-icon"><Brain size={18} /></div><div><span>填空面板</span><strong>{result === "correct" ? "答案正確" : "哪句話最可疑？"}</strong></div></div><div className="panel-divider" /><div className={result === "correct" ? "solution" : "panel-empty"}>{result === "correct" ? <><div className="solution-title"><span className="success-icon"><Check size={17} /></span><span>推理成功</span></div><p>{level.explanation}</p><div className="conclusion"><span>CASE CONCLUSION</span><strong>{level.conclusion}</strong></div></> : <><p>哪個短語放回空格後，最能解釋人物的可疑反應？</p><div className="panel-actions">{options.map((option) => <button key={option} className="secondary-button" onClick={() => answer(option)}>{option}</button>)}</div>{result === "wrong" && <div className="feedback wrong"><X size={16} />再讀一次上下文，這個選項未能解釋現場矛盾。</div>}</>}</div><div className="panel-actions"><button className="secondary-button" onClick={onBack}><Search size={15} />普通查案</button><button className="primary-button" onClick={newChallenge}><Shuffle size={15} />換一題</button></div></aside></section>
+  </>;
+}
+
+function VerdictMode({ levels, unlocked, onSolved, onBack }: { levels: Level[]; unlocked: number; onSolved: (id: number) => void; onBack: () => void }) {
+  const pool = levels.slice(0, Math.max(1, Math.min(unlocked, levels.length)));
+  const [level, setLevel] = useState<Level | null>(null);
+  const [statement, setStatement] = useState("");
+  const [isTrue, setIsTrue] = useState(false);
+  const [result, setResult] = useState<"idle" | "correct" | "wrong">("idle");
+  function newChallenge() {
+    const next = pool[Math.floor(Math.random() * pool.length)] ?? null;
+    if (!next) return;
+    const truth = Math.random() > 0.5;
+    setLevel(next); setIsTrue(truth); setStatement(truth ? next.explanation.split("。")[0] + "。" : "這個線索只是普通口誤，與現場物證及人物動線沒有關係。 "); setResult("idle");
+  }
+  useEffect(() => { if (!level && pool.length) newChallenge(); }, [pool.length]);
+  if (!level) return <div className="loading-screen"><div className="seal">判</div><p>正在準備證詞…</p></div>;
+  function judge(answer: boolean) { if (result !== "idle") return; if (answer === isTrue) { setResult("correct"); onSolved(level!.id); } else setResult("wrong"); }
+  return <>
+    <section className="case-meta"><div className="case-number"><BadgeCheck size={18} /> VERDICT <strong>{String(level.id).padStart(3, "0")}</strong></div><div className="case-tags"><span>證詞判決</span><span className="normal">真假判斷</span></div></section>
+    <section className="case-layout"><article className="case-paper"><div className="paper-topline"><span>WITNESS FILE / 證詞審查</span><span>● RANDOM CASE</span></div><h2>{level.title}</h2><div className="paper-rule" /><p className="instruction"><BadgeCheck size={17} /> 先閱讀案情，再判斷下列證詞是否可信</p><div className="story-text">{level.story}</div><div className="paper-footer"><span>審訊筆記 · 證詞要和物證對得上</span><span>◈</span></div></article><aside className="detective-panel"><div className="panel-heading"><div className="panel-icon"><BadgeCheck size={18} /></div><div><span>證詞判決</span><strong>{result === "correct" ? "判決正確" : "這句話可信嗎？"}</strong></div></div><div className="panel-divider" /><div className={result === "correct" ? "solution" : "panel-empty"}>{result === "correct" ? <><div className="solution-title"><span className="success-icon"><Check size={17} /></span><span>判斷成功</span></div><p>{level.explanation}</p><div className="conclusion"><span>CASE CONCLUSION</span><strong>{level.conclusion}</strong></div></> : <><div className="feedback"><FileText size={16} /><span>證詞：{statement}</span></div><div className="panel-actions"><button className="primary-button" onClick={() => judge(true)}>可信</button><button className="secondary-button" onClick={() => judge(false)}>可疑</button></div>{result === "wrong" && <div className="feedback wrong"><X size={16} />判斷不對，再比較證詞與現場物證。</div>}</>}</div><div className="panel-actions"><button className="secondary-button" onClick={onBack}><Search size={15} />普通查案</button><button className="primary-button" onClick={newChallenge}><Shuffle size={15} />換一題</button></div></aside></section>
+  </>;
 }
 
 function RushMode({ levels, unlocked, onSolved, onBack }: { levels: Level[]; unlocked: number; onSolved: (id: number) => void; onBack: () => void }) {
